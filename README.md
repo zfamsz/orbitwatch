@@ -1,5 +1,7 @@
 # OrbitWatch
 
+![OrbitWatch logo](logo.png)
+
 On-chain registry of scam reports for Stellar addresses and assets.
 The Soroban contract only stores data — it never holds or moves funds.
 
