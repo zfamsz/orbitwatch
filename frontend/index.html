@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitWatch — Stellar scam report registry</title>
+<meta name="description" content="On-chain registry of scam reports for Stellar addresses and assets. The contract only stores data; it never holds or moves funds.">
+<style>
+  :root{
+    --bg:#0b1020; --surface:#141a30; --surface2:#1b2340; --text:#eef1ff;
+    --muted:#a7b0d0; --border:#2a3358; --accent:#6ee7c8; --accent-text:#06231b;
+    --danger:#ff8a8a; --warn:#ffd479; --ok:#8fe3a8; --input:#0e1430;
+  }
+  html[data-theme="light"]{
+    --bg:#f4f6fc; --surface:#ffffff; --surface2:#eef1fb; --text:#161c33;
+    --muted:#55608a; --border:#d4dbf2; --accent:#0b7a5c; --accent-text:#ffffff;
+    --danger:#b3261e; --warn:#8a5a00; --ok:#146c2e; --input:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+  header,main,footer{max-width:960px;margin:0 auto;padding:20px}
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  h1{margin:0;font-size:2rem;letter-spacing:.02em}
+  h2{margin:0 0 10px;font-size:1.15rem}
+  .tagline{color:var(--muted);margin:6px 0 0;max-width:60ch}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin:16px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input);color:var(--text);font:inherit}
+  .grow{flex:1 1 260px}
+  button{padding:10px 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font:inherit;cursor:pointer}
+  button.primary{background:var(--accent);color:var(--accent-text);border-color:transparent;font-weight:600}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid var(--border);font-size:.8rem;color:var(--muted)}
+  .badge.demo{color:var(--warn);border-color:var(--warn)}
+  .score{font-size:2.4rem;font-weight:700;line-height:1}
+  .muted{color:var(--muted)} .small{font-size:.88rem}
+  .report{border:1px solid var(--border);border-radius:12px;padding:14px;margin:10px 0;background:var(--surface2)}
+  .report h3{margin:0 0 4px;font-size:1rem;word-break:break-all}
+  code{word-break:break-all;background:var(--surface2);padding:1px 6px;border-radius:6px}
+  .msg{min-height:1.4em;margin-top:10px}
+  .msg.error{color:var(--danger)} .msg.ok{color:var(--ok)}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+  footer{color:var(--muted);font-size:.88rem}
+  @media (max-width:640px){.score{font-size:2rem} th:nth-child(3),td:nth-child(3){display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>OrbitWatch</h1>
+    <p class="tagline">On-chain registry of scam reports for Stellar addresses and assets. The Soroban contract only stores data — it never holds or moves funds.</p>
+    <p><span class="badge demo">Demo mode — sample data, not on-chain</span>
+       <span class="badge">Network: Stellar testnet (live contract)</span></p>
+  </div>
+  <button id="themeToggle" type="button" aria-label="Toggle light and dark mode">☀ Light</button>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="checkHeading">
+    <h2 id="checkHeading">Check a target</h2>
+    <p class="muted small">Enter a Stellar address or asset identifier. In demo mode this searches the sample reports below; once a contract ID is set, the same lookup maps to <code>list_by_target(target)</code>, <code>target_stats(target)</code> and <code>risk_score(target)</code>.</p>
+    <div class="row">
+      <div class="grow">
+        <label for="targetInput">Target (address or asset identifier)</label>
+        <input id="targetInput" type="text" placeholder="e.g. GDEMO… or DEMOASSET:GDEMO…" autocomplete="off">
+      </div>
+      <button class="primary" id="searchBtn" type="button">Check</button>
+      <button id="showAllBtn" type="button">Show all demo reports</button>
+    </div>
+    <div id="result" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="reportsHeading">
+    <h2 id="reportsHeading">Reports <span class="badge demo">demo data</span></h2>
+    <p class="muted small">Risk score per target: 10 points per report, +5 per supporting vote, −5 per opposing vote, never below zero — the same formula as the contract's <code>risk_score</code>.</p>
+    <div id="reportList"></div>
+  </section>
+
+  <section class="card" aria-labelledby="addHeading">
+    <h2 id="addHeading">File a report <span class="badge demo">demo only</span></h2>
+    <p class="muted small">Maps to <code>add_report(reporter, target, category, evidence_hash)</code>, which returns the new report id and requires the reporter's authorization on-chain. Here it only adds a local demo entry — nothing is sent anywhere, and no wallet is connected.</p>
+    <form id="addForm">
+      <label for="reporterInput">Reporter (demo identity)</label>
+      <input id="reporterInput" type="text" value="GDEMO-YOU" autocomplete="off">
+      <label for="newTargetInput">Target</label>
+      <input id="newTargetInput" type="text" required placeholder="Address or asset identifier" autocomplete="off">
+      <label for="categoryInput">Category</label>
+      <select id="categoryInput">
+        <option>phishing</option><option>fake-token</option><option>impersonation</option>
+        <option>rug-pull</option><option>fake-airdrop</option><option>other</option>
+      </select>
+      <label for="evidenceInput">Evidence hash</label>
+      <input id="evidenceInput" type="text" required placeholder="Hash of your evidence (e.g. sha256:…)" autocomplete="off">
+      <p><button class="primary" type="submit">Add demo report</button></p>
+      <p class="msg" id="addMsg" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="contractHeading">
+    <h2 id="contractHeading">Contract connection (not deployed yet)</h2>
+    <p class="muted small">The contract is tested locally but has not been deployed to testnet yet, so there is no contract ID to connect to. These fields are placeholders for that step; filling them in does not connect a wallet or send anything.</p>
+    <div class="row">
+      <div class="grow">
+        <label for="contractIdInput">Contract ID (testnet)</label>
+        <input id="contractIdInput" type="text" placeholder="C… (after testnet deployment)" autocomplete="off">
+      </div>
+      <div>
+        <label for="networkSelect">Network</label>
+        <select id="networkSelect">
+          <option value="testnet" selected>Stellar testnet</option>
+          <option value="mainnet" disabled>Mainnet (not planned)</option>
+        </select>
+      </div>
+      <button id="saveContractBtn" type="button">Save locally</button>
+    </div>
+    <p class="msg" id="contractMsg" aria-live="polite"></p>
+
+    <h2 style="margin-top:22px">Contract interface</h2>
+    <table>
+      <thead><tr><th>Function</th><th>What it does</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td><code>add_report(reporter, target, category, evidence_hash) → u64</code></td><td>File a report; returns its id</td><td>Reporter authorization required</td></tr>
+        <tr><td><code>vote(report_id, voter, support)</code></td><td>Support or oppose a report</td><td>One vote per address; no self-votes (<code>AlreadyVoted</code>, <code>SelfVote</code>)</td></tr>
+        <tr><td><code>get_report(report_id) → Report</code></td><td>Read one report</td><td><code>ReportNotFound</code> if missing</td></tr>
+        <tr><td><code>list_by_target(target) → Vec&lt;u64&gt;</code></td><td>Report ids for a target, oldest first</td><td>Empty list if none</td></tr>
+        <tr><td><code>target_stats(target) → TargetStats</code></td><td>Report / up-vote / down-vote counts</td><td>Zeroes if none</td></tr>
+        <tr><td><code>risk_score(target) → i64</code></td><td>10×reports + 5×up − 5×down, floored at 0</td><td></td></tr>
+        <tr><td><code>report_count() → u64</code></td><td>Total reports filed</td><td></td></tr>
+      </tbody>
+    </table>
+    <p class="muted small">A report records: <code>id</code>, <code>reporter</code>, <code>target</code>, <code>category</code>, <code>evidence_hash</code>, <code>up_votes</code>, <code>down_votes</code>, <code>created_at</code> (ledger timestamp).</p>
+  </section>
+</main>
+
+<footer>
+  <p>OrbitWatch stores reports only. A listing here is a community report, not proof — always verify before sending funds anywhere.</p>
+</footer>
+
+<script>
+"use strict";
+/* Theme: light/dark toggle persisted in localStorage. */
+var THEME_KEY = "orbitwatch-theme";
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  document.getElementById("themeToggle").textContent =
+    theme === "dark" ? "☀ Light" : "☾ Dark";
+}
+(function initTheme() {
+  var saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) { saved = null; }
+  applyTheme(saved === "light" || saved === "dark" ? saved : "dark");
+})();
+document.getElementById("themeToggle").addEventListener("click", function () {
+  var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* storage unavailable */ }
+});
+
+/* Demo data — clearly sample entries, mirroring the contract's Report shape.
+   Nothing here is on-chain; the contract has no testnet deployment yet. */
+var demoReports = [
+  { id: 0, reporter: "GDEMO-REPORTER-A", target: "GDEMO-SUSPECT-1", category: "phishing",
+    evidence_hash: "sha256:demo-evidence-0001", up_votes: 3, down_votes: 0, created_at: 1765400000 },
+  { id: 1, reporter: "GDEMO-REPORTER-B", target: "GDEMO-SUSPECT-1", category: "impersonation",
+    evidence_hash: "sha256:demo-evidence-0002", up_votes: 1, down_votes: 1, created_at: 1765486400 },
+  { id: 2, reporter: "GDEMO-REPORTER-A", target: "DEMOCOIN:GDEMO-ISSUER-9", category: "fake-token",
+    evidence_hash: "sha256:demo-evidence-0003", up_votes: 2, down_votes: 0, created_at: 1765572800 }
+];
+var nextDemoId = demoReports.length;
+var demoVotes = {}; /* "reportId|voter" -> true, mirrors the contract's Voted key */
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+/* Same formula as the contract: 10/report + 5/up-vote - 5/down-vote, floored at 0. */
+function riskScore(target) {
+  var reports = 0, up = 0, down = 0;
+  demoReports.forEach(function (r) {
+    if (r.target === target) { reports += 1; up += r.up_votes; down += r.down_votes; }
+  });
+  return { reports: reports, up_votes: up, down_votes: down,
+           score: Math.max(0, reports * 10 + up * 5 - down * 5) };
+}
+function demoVoter() {
+  return document.getElementById("reporterInput").value.trim() || "GDEMO-YOU";
+}
+function reportHtml(r) {
+  var when = new Date(r.created_at * 1000).toISOString().slice(0, 10);
+  return '<article class="report">' +
+    "<h3>#" + r.id + " · " + esc(r.target) + "</h3>" +
+    '<p class="small muted" style="margin:0">' + esc(r.category) + " · reported by " + esc(r.reporter) +
+    " · " + when + "<br>Evidence: <code>" + esc(r.evidence_hash) + "</code></p>" +
+    '<p class="small">▲ ' + r.up_votes + " supporting · ▼ " + r.down_votes + " opposing</p>" +
+    '<div class="row">' +
+    '<button type="button" data-vote="up" data-id="' + r.id + '">▲ Support (demo)</button>' +
+    '<button type="button" data-vote="down" data-id="' + r.id + '">▼ Oppose (demo)</button>' +
+    "</div></article>";
+}
+function renderReports(list) {
+  var box = document.getElementById("reportList");
+  box.innerHTML = list.length
+    ? list.map(reportHtml).join("")
+    : '<p class="muted">No demo reports match. That does not mean a target is safe — it only means nobody has reported it here.</p>';
+  box.querySelectorAll("[data-vote]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      voteDemo(Number(btn.getAttribute("data-id")), btn.getAttribute("data-vote") === "up");
+    });
+  });
+}
+/* Mirrors vote(report_id, voter, support) rules: ReportNotFound, SelfVote, AlreadyVoted. */
+function voteDemo(reportId, support) {
+  var voter = demoVoter();
+  var report = null;
+  demoReports.forEach(function (r) { if (r.id === reportId) { report = r; } });
+  var msg = document.getElementById("addMsg");
+  if (!report) { msg.textContent = "ReportNotFound: no demo report #" + reportId + "."; msg.className = "msg error"; return; }
+  if (report.reporter === voter) {
+    msg.textContent = "SelfVote: the reporter cannot vote on their own report."; msg.className = "msg error"; return;
+  }
+  var key = reportId + "|" + voter;
+  if (demoVotes[key]) {
+    msg.textContent = "AlreadyVoted: one vote per address per report."; msg.className = "msg error"; return;
+  }
+  demoVotes[key] = true;
+  if (support) { report.up_votes += 1; } else { report.down_votes += 1; }
+  msg.textContent = "Demo vote recorded on report #" + reportId + " (local only, not on-chain).";
+  msg.className = "msg ok";
+  renderReports(demoReports);
+}
+function checkTarget() {
+  var target = document.getElementById("targetInput").value.trim();
+  var box = document.getElementById("result");
+  if (!target) { box.innerHTML = '<p class="msg error">Enter a target first.</p>'; return; }
+  var stats = riskScore(target);
+  var matches = demoReports.filter(function (r) { return r.target === target; });
+  box.innerHTML =
+    '<p class="small muted" style="margin-top:14px">Risk score for <code>' + esc(target) + '</code> (demo data)</p>' +
+    '<p class="score">' + stats.score + "</p>" +
+    '<p class="small muted">' + stats.reports + " report(s) · " + stats.up_votes +
+    " supporting vote(s) · " + stats.down_votes + " opposing vote(s)</p>";
+  renderReports(matches);
+}
+document.getElementById("searchBtn").addEventListener("click", checkTarget);
+document.getElementById("targetInput").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") { checkTarget(); }
+});
+document.getElementById("showAllBtn").addEventListener("click", function () {
+  document.getElementById("result").innerHTML = "";
+  renderReports(demoReports);
+});
+document.getElementById("addForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var msg = document.getElementById("addMsg");
+  var target = document.getElementById("newTargetInput").value.trim();
+  var evidence = document.getElementById("evidenceInput").value.trim();
+  if (!target || !evidence) {
+    msg.textContent = "Target and evidence hash are required."; msg.className = "msg error"; return;
+  }
+  var report = {
+    id: nextDemoId++, reporter: demoVoter(), target: target,
+    category: document.getElementById("categoryInput").value,
+    evidence_hash: evidence, up_votes: 0, down_votes: 0,
+    created_at: Math.floor(Date.now() / 1000)
+  };
+  demoReports.push(report);
+  msg.textContent = "Demo report #" + report.id + " added locally. On-chain, add_report would return this id after reporter authorization.";
+  msg.className = "msg ok";
+  renderReports(demoReports);
+});
+
+/* Contract ID placeholder: saved locally only, never used to connect yet. */
+var CONTRACT_KEY = "orbitwatch-contract-id";
+(function initContract() {
+  try {
+    var saved = localStorage.getItem(CONTRACT_KEY);
+    if (saved) { document.getElementById("contractIdInput").value = saved; }
+  } catch (e) { /* storage unavailable */ }
+})();
+document.getElementById("saveContractBtn").addEventListener("click", function () {
+  var value = document.getElementById("contractIdInput").value.trim();
+  var msg = document.getElementById("contractMsg");
+  try { localStorage.setItem(CONTRACT_KEY, value); } catch (e) { /* storage unavailable */ }
+  msg.textContent = value
+    ? "Saved locally. Live calls still need the testnet deployment plus wallet signing — not wired up yet."
+    : "Cleared. No contract ID yet — deployment to testnet is still pending.";
+  msg.className = "msg ok";
+});
+
+renderReports(demoReports);
+</script>
+</body>
+</html>

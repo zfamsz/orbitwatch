@@ -1,0 +1,7 @@
+[toolchain]
+# soroban-sdk 29.x menuntut rustc >= 1.91; toolchain default box ini 1.86.
+# Pin di sini supaya `cargo test` / `stellar contract build` tidak gagal
+# "rustc 1.86.0 is not supported by the following packages".
+channel = "1.93.0"
+targets = ["wasm32v1-none"]
+profile = "minimal"
